@@ -1,0 +1,23 @@
+{
+    "files.associations": {
+        "stdio.h": "c",
+        "string.h": "c",
+        "stdlib.h": "c",
+        "stdbool.h": "c",
+        "array": "c",
+        "string_view": "c",
+        "initializer_list": "c",
+        "iostream": "cpp",
+        "vector.h": "c",
+        "set.h": "c",
+        "matrice_dreptunghiulara.h": "c",
+        "unistd.h": "c",
+        "random": "c",
+        "signal-defs.h": "c",
+        "types.h": "c",
+        "binarytree.h": "c",
+        "ctype.h": "c",
+        "wait.h": "c"
+    }
+
+}
