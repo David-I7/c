@@ -12,7 +12,7 @@ void printInt(void* data){
 int main(){
 
   LinkedList* list = linkedListCreateFromRange(0, 10, 1);
-  printLinkedList(list, printInt);
+  linkedListPrint(list, printInt);
   linkedListFree(list);
 
   printf("\n");
@@ -21,23 +21,23 @@ int main(){
   int one = 1;
   int two = 2;
   int three = 3;
-  linkedListPushback(list2, &one);
-  linkedListPushback(list2, &two);
-  linkedListPushfront(list2, &three);
-  printLinkedList(list2, printInt);
+  linkedListPushBack(list2, &one);
+  linkedListPushBack(list2, &two);
+  linkedListPushFront(list2, &three);
+  linkedListPrint(list2, printInt);
   linkedListFreeWith(list2, NULL);
 
   printf("\n");
   printf("\n");
 
   Vector* vector = vectorCreateFromRange(0, 10, 1);
-  printVector(vector, printInt);
+  vectorPrint(vector, printInt);
   vectorFree(vector);
 
   Vector* vector2 = vectorCreateWithCapacity(3);
-  vectorPushback(vector2, &one);
-  vectorPushback(vector2, &two);
-  vectorPushfront(vector2, &three);
-  printVector(vector2, printInt);
+  vectorPushBack(vector2, &one);
+  vectorPushBack(vector2, &two);
+  vectorPushFront(vector2, &three);
+  vectorPrint(vector2, printInt);
   vectorFreeWith(vector2, NULL);
 }

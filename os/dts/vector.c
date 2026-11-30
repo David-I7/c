@@ -2,16 +2,27 @@
 #include "stdlib.h"
 #include "math.h"
 #include "stdio.h"
-
+#include "stdint.h"
 
 static size_t DEFAULT_CAPACITY = 4;
+static size_t MAX_CAPACITY = SIZE_MAX / sizeof(void*);
+
+static size_t max(size_t a, size_t b){
+  return a > b ? a : b;
+}
 
 Vector* const vectorCreate(){
   return vectorCreateWithCapacity(DEFAULT_CAPACITY);
 }
+
 Vector* const vectorCreateWithCapacity(size_t initialCapacity){
   Vector* vector = malloc(sizeof(Vector));
   if(vector == NULL) return NULL;
+
+  //  Check for overflow when calculating the size of the allocation
+  if (initialCapacity > MAX_CAPACITY){
+    initialCapacity = MAX_CAPACITY;
+  };
 
   if (initialCapacity > 0){
     vector->items = malloc(sizeof(void*) * initialCapacity);
@@ -31,9 +42,9 @@ Vector* const vectorCreateWithCapacity(size_t initialCapacity){
 }
 
 Vector* const vectorCreateFromRange(int start, int end, int step){
-  if (step ==0) return vectorCreate();
+  if ((step > 0 && start >= end) || (step < 0 && start <= end) || (step == 0)) return vectorCreate();
 
-  double rawCount = (end-start) / (double) step;
+  double rawCount = ((double)end - (double)start) / (double) step;
   if (rawCount <= 0) return vectorCreate();
   size_t count = (size_t)ceil(rawCount);
 
@@ -46,8 +57,8 @@ Vector* const vectorCreateFromRange(int start, int end, int step){
       vectorFree(v);
       return NULL;
     }
-    *item = start + (int)i * step;
-    int res = vectorPushback(v, item);
+    *item = (int)((int64_t)start + (int64_t)i * step);
+    int res = vectorPushBack(v, item);
     if (res == 0){
       free(item);
       vectorFree(v);
@@ -61,10 +72,14 @@ Vector* const vectorCreateFromRange(int start, int end, int step){
 static Vector* reallocVector(Vector* vector, size_t newCapacity){
   if (vector == NULL) return NULL;
 
-  if (newCapacity < vector->size) return NULL;
+  if (newCapacity < vector->size || (vector->capacity == MAX_CAPACITY && newCapacity > MAX_CAPACITY)) return NULL;
+
+  if (newCapacity > MAX_CAPACITY){
+    newCapacity = MAX_CAPACITY;
+  }
 
   if (newCapacity == 0){
-    if (vector->capacity <= 0) return NULL;
+    if (vector->capacity == 0) return NULL;
     vector->capacity = 0;
     vector->size = 0;
     free(vector->items);
@@ -80,42 +95,56 @@ static Vector* reallocVector(Vector* vector, size_t newCapacity){
   return vector;
 }
 
-static int shouldGrowVector(Vector* vector){
+static int checkGrowVector(Vector* vector){
   if(vector == NULL) return 0;
-  return vector->size == vector->capacity;
-}
-
-static int shouldShrinkVector(Vector* vector){
-  if(vector == NULL) return 0;
-  return vector->capacity > DEFAULT_CAPACITY && vector->size < vector->capacity / 4;
-}
-
-int vectorPushback(Vector* vector,void* data){
-  if (vector == NULL) return 0;
-
-  if (shouldGrowVector(vector)){
-    size_t newCapacity = vector->capacity == 0 ? DEFAULT_CAPACITY : vector->capacity * 2;
+  int shouldGrow = vector->size == vector->capacity;
+  if (shouldGrow){
+    if (vector->capacity == MAX_CAPACITY) return 0;
+    size_t newCapacity = 0;
+    if(vector->capacity == 0){
+      newCapacity = DEFAULT_CAPACITY;
+    }else if (vector->capacity <= MAX_CAPACITY / 2){
+      newCapacity = vector->capacity * 2;
+    }else{
+      newCapacity = MAX_CAPACITY;
+    } 
     Vector* result = reallocVector(vector, newCapacity);
     if (result == NULL) {
       return 0;
     }
-    vector = result;
+  }
+  return 1;
+}
+
+static int checkShrinkVector(Vector* vector){
+  if(vector == NULL) return 0;
+  int shouldShrink = vector->capacity > DEFAULT_CAPACITY && vector->size < vector->capacity / 3;
+  if (shouldShrink){
+    size_t newCapacity = max(vector->capacity / 2, DEFAULT_CAPACITY);
+    Vector* result = reallocVector(vector, newCapacity);
+    if (result == NULL) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int vectorPushBack(Vector* vector,void* data){
+  if (vector == NULL) return 0;
+
+  if (checkGrowVector(vector) == 0) {
+    return 0;
   }
 
   vector->items[vector->size++] = data;
   return 1;
 }
 
-int vectorPushfront(Vector* vector,void* data){
+int vectorPushFront(Vector* vector,void* data){
   if (vector == NULL) return 0;
 
-  if (shouldGrowVector(vector)){
-    size_t newCapacity = vector->capacity == 0 ? DEFAULT_CAPACITY : vector->capacity * 2;
-    Vector* result = reallocVector(vector, newCapacity);
-    if (result == NULL) {
-      return 0;
-    }
-    vector = result;
+  if (checkGrowVector(vector) == 0) {
+    return 0;
   }
 
   for(size_t i = vector->size; i > 0; i--){
@@ -149,14 +178,7 @@ int vectorRemoveFrontFreeWith(Vector* vector,void (*freeData)(void*)){
   }
   vector->size--;
 
-  if (shouldShrinkVector(vector)){
-    size_t newCapacity = vector->capacity / 2;
-    Vector* result = reallocVector(vector, newCapacity);
-    if (result == NULL) {
-      return 0;
-    }
-    vector = result;
-  }
+  checkShrinkVector(vector);
 
   return 1;
 }
@@ -172,14 +194,7 @@ int vectorRemoveBackFreeWith(Vector* vector,void (*freeData)(void*)){
 
   vector->size--;
 
-  if (shouldShrinkVector(vector)){
-    size_t newCapacity = vector->capacity / 2;
-    Vector* result = reallocVector(vector, newCapacity);
-    if (result == NULL) {
-      return 0;
-    }
-    vector = result;
-  }
+  checkShrinkVector(vector);
 
   return 1;
 }
@@ -188,13 +203,8 @@ int vectorInsertAt(Vector* vector,size_t index,void* data){
   if (vector == NULL) return 0;
   if (index > vector->size) return 0;
 
-  if (shouldGrowVector(vector)){
-    size_t newCapacity = vector->capacity == 0 ? DEFAULT_CAPACITY : vector->capacity * 2;
-    Vector* result = reallocVector(vector, newCapacity);
-    if (result == NULL) {
-      return 0;
-    }
-    vector = result;
+  if (checkGrowVector(vector) == 0) {
+    return 0;
   }
 
   for(size_t i = vector->size; i > index; i--){
@@ -213,6 +223,7 @@ void* vectorGetAt(Vector* vector,size_t index){
 
 int vectorRemoveAtFreeWith(Vector* vector, size_t index, void (*freeData)(void*)){
   if (vector == NULL) return 0;
+
   if (index >= vector->size) return 0;
 
   if (freeData != NULL) {
@@ -224,14 +235,7 @@ int vectorRemoveAtFreeWith(Vector* vector, size_t index, void (*freeData)(void*)
   }
   vector->size--;
 
-  if (shouldShrinkVector(vector)){
-    size_t newCapacity = vector->capacity / 2;
-    Vector* result = reallocVector(vector, newCapacity);
-    if (result == NULL) {
-      return 0;
-    }
-    vector = result;
-  }
+  checkShrinkVector(vector);
 
   return 1;
 }
@@ -258,20 +262,20 @@ int vectorSetAt(Vector* vector,size_t index,void* data){
 
 void vectorFreeWith(Vector* vector,void (*freeData)(void*)){
   if (vector == NULL) return;
-  for(size_t i = 0; i < vector->size; i++){
-    if (freeData != NULL) {
+  if (freeData != NULL) {
+    for(size_t i = 0; i < vector->size; i++){
       freeData(vector->items[i]);
     }
   }
   free(vector->items);
   free(vector);
-};
+}
 
 void vectorFree(Vector* vector){
   vectorFreeWith(vector, free);
-};
+}
 
-void printVector(Vector* vector,void (*printData)(void*)){
+void vectorPrint(Vector* vector,void (*printData)(void*)){
   if (vector == NULL || printData == NULL) return;
 
   if (vector->size == 0){

@@ -1,7 +1,9 @@
 #include "./linkedList.h"
 #include "math.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+
 
 LinkedList* const linkedListCreate(){
   LinkedList* list =  malloc(sizeof(LinkedList)); 
@@ -19,8 +21,8 @@ LinkedList* const linkedListCreateFromRange(int start, int end, int step){
     return list;
   }
 
-  if (step == 0) return list;
-  
+  if ((step > 0 && start >= end) || (step < 0 && start <= end) || (step == 0)) return list;
+
   double rawCount = ((double)end - (double)start) / (double)step;                
   if (rawCount <= 0) return list;                                                
   size_t count = (size_t)ceil(rawCount);
@@ -31,8 +33,29 @@ LinkedList* const linkedListCreateFromRange(int start, int end, int step){
       linkedListFree(list);
       return NULL;
     }
-    *item = start + i * step;
-    LinkedList* res = linkedListPushback(list, item);
+    *item = (int)((int64_t)start + (int64_t)i * step);
+    LinkedList* res = linkedListPushBack(list, item);
+    if (res == NULL) {
+      free(item);
+      linkedListFree(list);
+      return NULL;
+    }
+  }
+
+  return list;
+}
+
+LinkedList* const linkedListCreateFromList(void** items, size_t count){
+  LinkedList* const list = linkedListCreate();
+  if (list == NULL){
+    return list;
+  }
+
+  if (items == NULL || count == 0) return list;
+
+  for(size_t i = 0; i < count; ++i){
+    void* item = items[i];
+    LinkedList* res = linkedListPushBack(list, item);
     if (res == NULL) {
       free(item);
       linkedListFree(list);
@@ -51,7 +74,7 @@ static LinkedListNode* linkedListNodeCreate(void* data){
   return node;
 }
 
-LinkedList* linkedListPushback(LinkedList* list,void* data){
+LinkedList* linkedListPushBack(LinkedList* list,void* data){
   if (list == NULL) return NULL;
 
   LinkedListNode* node = linkedListNodeCreate(data);
@@ -71,7 +94,7 @@ LinkedList* linkedListPushback(LinkedList* list,void* data){
   return list;
 }
 
-LinkedList* linkedListPushfront(LinkedList* list,void* data){
+LinkedList* linkedListPushFront(LinkedList* list,void* data){
   if (list == NULL) return NULL;
 
   LinkedListNode* node = linkedListNodeCreate(data);
@@ -112,7 +135,7 @@ void linkedListFreeWith(LinkedList* list,void (*freeData)(void*)){
   free(list);
 }
 
-void printLinkedList(LinkedList* list,void (*printData)(void*)){
+void linkedListPrint(LinkedList* list,void (*printData)(void*)){
   if (list == NULL) return;
 
   LinkedListNode* cur = list->head;
