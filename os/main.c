@@ -1,12 +1,28 @@
 #include "dts/linkedList.h"
+#include "dts/unorderedMap.h"
 #include "dts/vector.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-typedef char* string;
-
 void printInt(void* data){
-  printf("%d ", *(int*)data);
+  printf("%d", *(int*)data);
+}
+
+void printStr(void* data){
+  printf("\"%s\"", (char*)data);
+}
+
+static char* allocStr(const char* s){
+  char* copy = malloc(strlen(s) + 1);
+  if (copy != NULL) strcpy(copy, s);
+  return copy;
+}
+
+static int* allocInt(int v){
+  int* p = malloc(sizeof(int));
+  if (p != NULL) *p = v;
+  return p;
 }
 
 int main(){
@@ -40,4 +56,29 @@ int main(){
   vectorPushFront(vector2, &three);
   vectorPrint(vector2, printInt);
   vectorFreeWith(vector2, NULL);
+
+  printf("\n");
+
+  UnorderedMap* map = unorderedMapCreate(equalsStr, hashStr);
+  unorderedMapInsert(map, allocStr("one"), allocInt(1));
+  unorderedMapInsert(map, allocStr("two"), allocInt(2));
+  unorderedMapInsert(map, allocStr("three"), allocInt(3));
+  unorderedMapInsert(map, "two", allocInt(22)); 
+  unorderedMapDelete(map, "one");
+  unorderedMapPrint(map, printStr, printInt);
+  printf("\n");
+  unorderedMapFree(map);
+  printf("\n");
+
+  UnorderedMap* map2 = unorderedMapCreate(equalsInt, hashInt);
+  char valOne[] = "one";
+  char valTwo[] = "two";
+  char valThree[] = "three";
+  unorderedMapInsertFreeWith(map2, &one, valOne, NULL);
+  unorderedMapInsertFreeWith(map2, &two, valTwo, NULL);
+  unorderedMapInsertFreeWith(map2, &three, valThree, NULL);
+  unorderedMapDeleteFreeWith(map2, &two, NULL, NULL);
+  unorderedMapPrint(map2, printInt, printStr);
+  printf("\n");
+  unorderedMapFreeWith(map2, NULL, NULL);
 }
