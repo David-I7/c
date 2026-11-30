@@ -10,8 +10,8 @@ typedef struct Vector{
 Vector* const vectorCreate();
 Vector* const vectorCreateWithCapacity(size_t defaultCapacity);
 Vector* const vectorCreateFromRange(int start, int end, int step);
-int vectorPushback(Vector*,void* data);
-int vectorPushfront(Vector*,void* data);
+int vectorPushBack(Vector*,void* data);
+int vectorPushFront(Vector*,void* data);
 int vectorRemoveFront(Vector*);
 int vectorRemoveBack(Vector*);
 int vectorRemoveFrontFreeWith(Vector*,void (*freeData)(void*));
@@ -24,4 +24,4 @@ int vectorSetAt(Vector*,size_t index,void* data);
 int vectorSetAtFreeWith(Vector*,size_t index,void* data,void (*freeData)(void*));
 void vectorFreeWith(Vector*,void (*freeData)(void*));
 void vectorFree(Vector*);
-void printVector(Vector*,void (*printData)(void*));
+void vectorPrint(Vector*,void (*printData)(void*));
