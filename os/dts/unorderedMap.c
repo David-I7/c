@@ -1,9 +1,4 @@
 #include "./unorderedMap.h"
-#include <stddef.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 static size_t DEFAULT_CAPACITY = 10;
 static size_t MAX_CAPACITY = SIZE_MAX / sizeof(Entry*);
@@ -112,7 +107,7 @@ static int checkShouldGrow(UnorderedMap* map){
 static int checkShouldShrink(UnorderedMap* map){
   if (map == NULL) return 0;
   size_t newCapacity = map->capacity / 2 < DEFAULT_CAPACITY ? DEFAULT_CAPACITY : map->capacity / 2;
-  int shouldShrink = newCapacity != map->capacity && map->size < newCapacity;
+  int shouldShrink = newCapacity != map->capacity && map->size < map->capacity / 3;
   if (shouldShrink){
     if (reallocMap(map, newCapacity) == 0){
       return 0;
@@ -121,7 +116,7 @@ static int checkShouldShrink(UnorderedMap* map){
   return 1;
 }
 
-UnorderedMap* unorderedMapCreate(EqualsFn equalsFn, HashFn hashFn){
+UnorderedMap* unorderedMapCreate(EqualsFn equalsFn, HashFn hashFn, FreeFn freeKey, FreeFn freeValue){
   if (equalsFn == NULL || hashFn == NULL) return NULL;
   UnorderedMap* map = malloc(sizeof(UnorderedMap));
   if (map == NULL) return NULL;
@@ -136,6 +131,8 @@ UnorderedMap* unorderedMapCreate(EqualsFn equalsFn, HashFn hashFn){
   map->size = 0;
   map->hashFn = hashFn;
   map->equalsFn = equalsFn;
+  map->freeKey = freeKey;
+  map->freeValue = freeValue;
   
   return map;
 }
@@ -154,18 +151,14 @@ int unorderedMapContains(UnorderedMap* map,const void* key){
 }
 
 int unorderedMapInsert(UnorderedMap* map,void* key, void* value){
-  return unorderedMapInsertFreeWith(map, key, value, free);
-}
-
-int unorderedMapInsertFreeWith(UnorderedMap* map,void* key, void* value,void(*freeValue)(void*)){
   if (map == NULL) return 0;
   size_t h = hash(map, key);
 
   Entry* entry = map->buckets[h];
   while(entry != NULL){
     if (map->equalsFn(entry->key,key)){
-      if (freeValue != NULL && entry->value != value) {
-        freeValue(entry->value);
+      if (map->freeValue != NULL && entry->value != value) {
+        map->freeValue(entry->value);
       }
       entry->value = value;
       return 1;
@@ -184,10 +177,6 @@ int unorderedMapInsertFreeWith(UnorderedMap* map,void* key, void* value,void(*fr
 }
 
 int unorderedMapDelete(UnorderedMap* map,void* key){
-  return unorderedMapDeleteFreeWith(map, key, free,free);
-}
-
-int unorderedMapDeleteFreeWith(UnorderedMap* map,void* key,void(*freeKey)(void*),void(*freeValue)(void*)){
   if (map == NULL || map->size == 0) return 0;
   size_t h = hash(map, key);
 
@@ -200,11 +189,11 @@ int unorderedMapDeleteFreeWith(UnorderedMap* map,void* key,void(*freeKey)(void*)
       }else{
         map->buckets[h] = entry->next;
       }
-      if (freeKey != NULL){
-        freeKey(entry->key);
+      if (map->freeKey != NULL){
+        map->freeKey(entry->key);
       }
-      if (freeValue != NULL) {
-        freeValue(entry->value);
+      if (map->freeValue != NULL) {
+        map->freeValue(entry->value);
       }
 
       free(entry);
@@ -236,14 +225,10 @@ void* unorderedMapGet(UnorderedMap* map,void* key){
 }
 
 void unorderedMapFree(UnorderedMap* map){
-  unorderedMapFreeWith(map, free,free); 
-}
-
-void unorderedMapFreeWith(UnorderedMap* map,void(*freeKey)(void*),void(*freeValue)(void*)){
   if (map == NULL) return;
   for(size_t i = 0; i < map->capacity; i++){
     Entry* entry = map->buckets[i];
-    freeEntryWith(entry,freeKey,freeValue);
+    freeEntryWith(entry,map->freeKey,map->freeValue);
   }
   free(map->buckets);
   free(map);

@@ -1,8 +1,5 @@
 #include "./vector.h"
-#include "stdlib.h"
-#include "math.h"
-#include "stdio.h"
-#include "stdint.h"
+
 
 static size_t DEFAULT_CAPACITY = 4;
 static size_t MAX_CAPACITY = SIZE_MAX / sizeof(void*);
@@ -11,11 +8,11 @@ static size_t max(size_t a, size_t b){
   return a > b ? a : b;
 }
 
-Vector* const vectorCreate(){
-  return vectorCreateWithCapacity(DEFAULT_CAPACITY);
+Vector* const vectorCreate(FreeFn freeFn){
+  return vectorCreateWithCapacity(freeFn, DEFAULT_CAPACITY);
 }
 
-Vector* const vectorCreateWithCapacity(size_t initialCapacity){
+Vector* const vectorCreateWithCapacity(FreeFn freeFn, size_t initialCapacity){
   Vector* vector = malloc(sizeof(Vector));
   if(vector == NULL) return NULL;
 
@@ -36,22 +33,23 @@ Vector* const vectorCreateWithCapacity(size_t initialCapacity){
     initialCapacity = 0;
   }
 
+  vector->freeFn = freeFn;
   vector->capacity = initialCapacity;
   vector->size = 0;
   return vector;
 }
 
 Vector* const vectorCreateFromRange(int start, int end, int step){
-  if ((step > 0 && start >= end) || (step < 0 && start <= end) || (step == 0)) return vectorCreate();
+  if ((step > 0 && start >= end) || (step < 0 && start <= end) || (step == 0)) return vectorCreate(free);
 
   double rawCount = ((double)end - (double)start) / (double) step;
-  if (rawCount <= 0) return vectorCreate();
+  if (rawCount <= 0) return vectorCreate(free);
   size_t count = (size_t)ceil(rawCount);
 
-  Vector* v = vectorCreateWithCapacity(count);
+  Vector* v = vectorCreateWithCapacity(free, count);
   if (v == NULL) return NULL;
 
-  for(size_t i = 0; i < count; i++){
+  for(size_t i = 0; i < v->capacity; i++){
     int* item = malloc(sizeof(int));
     if (item == NULL){
       vectorFree(v);
@@ -156,21 +154,12 @@ int vectorPushFront(Vector* vector,void* data){
 }
 
 int vectorRemoveFront(Vector* vector){
-  return vectorRemoveFrontFreeWith(vector, free);
-}
-
-
-int vectorRemoveBack(Vector* vector){
-  return vectorRemoveBackFreeWith(vector, free);
-}
-
-int vectorRemoveFrontFreeWith(Vector* vector,void (*freeData)(void*)){
   if (vector == NULL) return 0;
 
   if (vector->size == 0) return 0;
 
-  if (freeData != NULL) {
-    freeData(vector->items[0]);
+  if (vector->freeFn != NULL) {
+    vector->freeFn(vector->items[0]);
   }
 
   for(size_t i = 0; i < vector->size - 1; i++){
@@ -183,13 +172,13 @@ int vectorRemoveFrontFreeWith(Vector* vector,void (*freeData)(void*)){
   return 1;
 }
 
-int vectorRemoveBackFreeWith(Vector* vector,void (*freeData)(void*)){
+int vectorRemoveBack(Vector* vector){
   if (vector == NULL) return 0;
 
   if (vector->size == 0) return 0;
 
-  if (freeData != NULL) {
-    freeData(vector->items[vector->size - 1]);
+  if (vector->freeFn != NULL) {
+    vector->freeFn(vector->items[vector->size - 1]);
   }
 
   vector->size--;
@@ -221,13 +210,13 @@ void* vectorGetAt(Vector* vector,size_t index){
   return vector->items[index];
 }
 
-int vectorRemoveAtFreeWith(Vector* vector, size_t index, void (*freeData)(void*)){
+int vectorRemoveAt(Vector* vector, size_t index){
   if (vector == NULL) return 0;
 
   if (index >= vector->size) return 0;
 
-  if (freeData != NULL) {
-    freeData(vector->items[index]);
+  if (vector->freeFn != NULL) {
+    vector->freeFn(vector->items[index]);
   }
 
   for(size_t i = index; i < vector->size - 1; i++){
@@ -240,39 +229,28 @@ int vectorRemoveAtFreeWith(Vector* vector, size_t index, void (*freeData)(void*)
   return 1;
 }
 
-int vectorRemoveAt(Vector* vector,size_t index){
-  return vectorRemoveAtFreeWith(vector, index, free);
-}
-
-int vectorSetAtFreeWith(Vector* vector,size_t index,void* data,void (*freeData)(void*)){
+int vectorSetAt(Vector* vector,size_t index,void* data){
   if (vector == NULL) return 0;
   if (index >= vector->size) return 0;
   void* oldData = vector->items[index];
   if (oldData == data) return 1; // No need to free if the same pointer is being set
   vector->items[index] = data;
-  if (freeData != NULL) {
-    freeData(oldData);
+  if (vector->freeFn != NULL) {
+    vector->freeFn(oldData);
   }
   return 1;
 }
 
-int vectorSetAt(Vector* vector,size_t index,void* data){
-  return vectorSetAtFreeWith(vector, index, data, free);
-}
 
-void vectorFreeWith(Vector* vector,void (*freeData)(void*)){
+void vectorFree(Vector* vector){
   if (vector == NULL) return;
-  if (freeData != NULL) {
+  if (vector->freeFn != NULL) {
     for(size_t i = 0; i < vector->size; i++){
-      freeData(vector->items[i]);
+      vector->freeFn(vector->items[i]);
     }
   }
   free(vector->items);
   free(vector);
-}
-
-void vectorFree(Vector* vector){
-  vectorFreeWith(vector, free);
 }
 
 void vectorPrint(Vector* vector,void (*printData)(void*)){
