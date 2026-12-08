@@ -1,24 +1,21 @@
 #include "./linkedList.h"
-#include "math.h"
-#include <stdint.h>
-#include <stdlib.h>
-#include <stdio.h>
 
 
-LinkedList* const linkedListCreate(){
+LinkedList* const linkedListCreate(FreeFn freeFn){
   LinkedList* list =  malloc(sizeof(LinkedList)); 
   if (list == NULL) return NULL;
   list->size = 0;
   list->head = NULL;
   list->tail = NULL;
+  list->freeFn = freeFn;
 
   return list;
 }
 
 LinkedList* const linkedListCreateFromRange(int start, int end, int step){
-  LinkedList* const list = linkedListCreate();
+  LinkedList* const list = linkedListCreate(free);
   if (list == NULL){
-    return list;
+    return NULL;
   }
 
   if ((step > 0 && start >= end) || (step < 0 && start <= end) || (step == 0)) return list;
@@ -45,10 +42,10 @@ LinkedList* const linkedListCreateFromRange(int start, int end, int step){
   return list;
 }
 
-LinkedList* const linkedListCreateFromList(void** items, size_t count){
-  LinkedList* const list = linkedListCreate();
+LinkedList* const linkedListCreateFromList(FreeFn freeFn,void** items, size_t count){
+  LinkedList* const list = linkedListCreate(freeFn);
   if (list == NULL){
-    return list;
+    return NULL;
   }
 
   if (items == NULL || count == 0) return list;
@@ -115,17 +112,13 @@ LinkedList* linkedListPushFront(LinkedList* list,void* data){
 }
 
 void linkedListFree(LinkedList* list){
-  linkedListFreeWith(list, free);
-}
-
-void linkedListFreeWith(LinkedList* list,void (*freeData)(void*)){
   if (list == NULL) return;
   
   LinkedListNode* cur = list->head;
   LinkedListNode* tmp;
   while(cur != NULL){
-    if (freeData != NULL){
-      freeData(cur->data);
+    if (list->freeFn != NULL){
+      list->freeFn(cur->data);
     }
     tmp = cur;
     cur = cur->next;
