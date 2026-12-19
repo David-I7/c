@@ -1,6 +1,5 @@
 #include "./vector.h"
 
-
 static size_t DEFAULT_CAPACITY = 4;
 static size_t MAX_CAPACITY = SIZE_MAX / sizeof(void*);
 
