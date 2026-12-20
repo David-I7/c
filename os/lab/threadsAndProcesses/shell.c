@@ -327,6 +327,7 @@ int executa_comanda(const Comanda *cmd, char **output_out) {
         return -1;
     }
 
+    // Construim vectorul de argumente pentru execvp. Daca un argument este o subcomanda, il executam recursiv si folosim rezultatul ca argument.
     for (size_t i = 0; i < cmd->nr_args; i++) {
         if (cmd->args[i].comanda != NULL) {
             if (executa_comanda(cmd->args[i].comanda, &argv[i]) == -1) {
