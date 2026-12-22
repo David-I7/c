@@ -8,7 +8,6 @@
 
 void* randomwait(void* arg) {
   int thread_num = *((int*)arg);
-  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
   
   while(1){
     int delay = rand() % 5 + 1;  

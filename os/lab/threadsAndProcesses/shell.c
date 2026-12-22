@@ -1,5 +1,6 @@
+// Rezolvarea problemei 1 din sectiunea procese si thread-uri 
+
 #include <ctype.h>
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 
 typedef struct Comanda Comanda;
 
+// Exact unul dintre campurile cuvant si comanda este nenul.
 typedef struct {
     char *cuvant;
     Comanda *comanda;
@@ -125,6 +127,8 @@ char *citeste_cuvant(const char **p) {
     while (**p != '\0' && !isspace((unsigned char)**p) && **p != '(' && **p != ')') {
         (*p)++;
     }
+    // '(' lipit de cuvant este eroare; 
+    // ')' este validat in parseaza_comanda (ex: "(pwd)").
     if (**p == '(') {
         fprintf(stderr, "Eroare de sintaxa: cuvintele nu pot contine '(' sau ')'.\n");
         return NULL;
@@ -142,6 +146,7 @@ char *citeste_cuvant(const char **p) {
     return cuvant;
 }
 
+// Parseaza recursiv o comanda; adancime == 0 pentru linia principala, > 0 in interiorul '(...)'.
 Comanda *parseaza_comanda(const char **p, int adancime) {
     // Verifica adancimea de imbricare a parantezelor pentru prevenirea stack overflow-ului.
     if (adancime > MAX_DEPTH) {
@@ -185,6 +190,7 @@ Comanda *parseaza_comanda(const char **p, int adancime) {
                 return eroare_sintaxa(cmd, "paranteza ')' fara '(' corespunzatoare.");
             }
             (*p)++;
+            // Respinge token-uri lipite dupa ')' (ex: "(pwd)abc"), dar permite "))".
             if (**p != '\0' && !isspace((unsigned char)**p) && **p != ')') {
                 return eroare_sintaxa(cmd, "lipseste spatiu dupa ')'.");
             }
@@ -219,6 +225,7 @@ Comanda *parseaza_comanda(const char **p, int adancime) {
 
 int citeste_pipe_fara_newline(int fd, char **output_out) {
     StrBuf sb = {NULL, 0, 0};
+    // Asigura un string valid "" chiar daca subcomanda nu scrie nimic.
     if (sb_append(&sb, "", 0, 0) == -1) {
         return -1;
     }
@@ -227,9 +234,6 @@ int citeste_pipe_fara_newline(int fd, char **output_out) {
     while (1) {
         ssize_t n = read(fd, chunk, sizeof(chunk));
         if (n < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
             perror("read");
             free(sb.data);
             return -1;
@@ -247,21 +251,14 @@ int citeste_pipe_fara_newline(int fd, char **output_out) {
 }
 
 int asteapta_copil(pid_t pid) {
-    int status = 0;
-    // Asteptam terminarea procesului copil si tratam cazul iesirii in wait() din cauza primirii unui semnal.
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) {
-            perror("waitpid");
-            return -1;
-        }
-    }
-    // Verificam daca procesul copil s-a terminat cu succes.
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    if (waitpid(pid, NULL, 0) < 0) {
+        perror("waitpid");
         return -1;
     }
     return 0;
 }
 
+// Ruleaza comanda; daca output_out == NULL scrie direct la stdout (fara pipe), altfel ii captureaza stdout-ul.
 int ruleaza_proces(char **argv, char **output_out) {
     int pipe_fd[2] = {-1, -1};
     if (output_out != NULL && pipe(pipe_fd) == -1) {
@@ -328,27 +325,37 @@ int executa_comanda(const Comanda *cmd, char **output_out) {
     }
 
     // Construim vectorul de argumente pentru execvp. Daca un argument este o subcomanda, il executam recursiv si folosim rezultatul ca argument.
+    size_t argc = 0;
     for (size_t i = 0; i < cmd->nr_args; i++) {
+        char *arg = NULL;
         if (cmd->args[i].comanda != NULL) {
-            if (executa_comanda(cmd->args[i].comanda, &argv[i]) == -1) {
+            if (executa_comanda(cmd->args[i].comanda, &arg) == -1) {
                 elibereaza_argv(argv);
                 return -1;
             }
         } else {
-            argv[i] = strdup(cmd->args[i].cuvant);
-            if (argv[i] == NULL) {
+            arg = strdup(cmd->args[i].cuvant);
+            if (arg == NULL) {
                 perror("strdup");
                 elibereaza_argv(argv);
                 return -1;
             }
         }
+
+        // Daca arg[0] este '\0', inseamna ca subcomanda nu a produs niciun output, deci nu adaugam nimic.
+        if (arg[0] != '\0') {
+            argv[argc++] = arg;
+        } else {
+            free(arg);
+        }
     }
 
-    int rc = ruleaza_proces(argv, output_out);
+    int res_rul = ruleaza_proces(argv, output_out);
     elibereaza_argv(argv);
-    return rc;
+    return res_rul;
 }
 
+// Citeste o linie de lungime arbitrara din stdin. Returneaza 1 (linie citita), 0 (EOF), -1 (eroare).
 int citeste_linie(char **linie_out) {
     StrBuf sb = {NULL, 0, 0};
     char chunk[1024];
